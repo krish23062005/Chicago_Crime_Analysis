@@ -1,101 +1,147 @@
-import streamlit as st
 import pandas as pd
-from utils import apply_custom_css
+import streamlit as st
+
+from utils import (
+    apply_custom_css,
+    render_callout,
+    render_kpi_strip,
+    render_page_header,
+    render_section_head,
+    render_sidebar_nav,
+)
 
 st.set_page_config(
-    page_title="Big Data Architecture & Schema | PySpark",
-    page_icon="📊",
-    layout="wide"
+    page_title="Big Data Architecture | Chicago Crime Analytics",
+    page_icon=":material/hub:",
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
 
 apply_custom_css()
+render_sidebar_nav()
 
-st.title("📊 Apache Spark Big Data Architecture & Schema")
-st.markdown("""
-*Detailed technical overview of the distributed computing pipeline, schema definition, 
-and Spark SQL query optimization used to process the **1.85 GB Chicago Crime Dataset**.*
-""")
+render_page_header(
+    title="Big Data architecture and schema",
+    lead=(
+        "Apache Spark ingestion pipeline, 22-column dataset schema, "
+        "memory tuning strategy, and Spark SQL query outputs."
+    ),
+)
 
-st.markdown("---")
+render_kpi_strip([
+    {"label": "Input format", "value": "CSV (1.85 GB)", "note": "Schema-enforced ingestion"},
+    {"label": "Total columns", "value": "22", "note": "Spatial, temporal & code fields"},
+    {"label": "Shuffle partitions", "value": "8", "note": "Tuned for local[*] cores"},
+    {"label": "Executor memory", "value": "4 GB", "note": "Driver + executor allocation"},
+])
 
 tab_schema, tab_pipeline, tab_sql = st.tabs([
-    "📋 Schema Explorer (22 Features)",
-    "⚙️ Spark Pipeline & Optimization",
-    "💻 Spark SQL Query Simulator"
+    "Schema explorer",
+    "Spark pipeline & tuning",
+    "Spark SQL simulator",
 ])
 
 with tab_schema:
-    st.subheader("📋 Primary Dataset Schema Specification")
-    st.markdown("""
-    The dataset was ingested using `spark.read.csv()` with schema enforcement and timestamp conversion.
-    Below is the complete architectural dictionary of all 22 attributes:
-    """)
-
-    schema_data = [
-        {"Column Name": "ID", "PySpark DataType": "IntegerType", "Nullable": "True", "Description": "Unique identifier for each crime record"},
-        {"Column Name": "Case Number", "PySpark DataType": "StringType", "Nullable": "True", "Description": "Chicago Police Department RD (Records Division) Number"},
-        {"Column Name": "Date", "PySpark DataType": "StringType / TimestampType", "Nullable": "True", "Description": "Incident timestamp (formatted: MM/dd/yyyy hh:mm:ss a)"},
-        {"Column Name": "Block", "PySpark DataType": "StringType", "Nullable": "True", "Description": "Partially redacted address where incident occurred"},
-        {"Column Name": "IUCR", "PySpark DataType": "StringType", "Nullable": "True", "Description": "Illinois Uniform Crime Reporting 4-digit classification code"},
-        {"Column Name": "Primary Type", "PySpark DataType": "StringType", "Nullable": "False", "Description": "Primary category of the crime (Target variable, 34 distinct classes)"},
-        {"Column Name": "Description", "PySpark DataType": "StringType", "Nullable": "True", "Description": "Detailed sub-category breakdown of the IUCR code"},
-        {"Column Name": "Location Description", "PySpark DataType": "StringType", "Nullable": "True", "Description": "Physical setting (e.g. STREET, RESIDENCE, SIDEWALK, APARTMENT)"},
-        {"Column Name": "Arrest", "PySpark DataType": "BooleanType", "Nullable": "False", "Description": "Boolean flag indicating whether an arrest was made"},
-        {"Column Name": "Domestic", "PySpark DataType": "BooleanType", "Nullable": "False", "Description": "Boolean flag indicating domestic violence under Illinois law"},
-        {"Column Name": "Beat", "PySpark DataType": "IntegerType", "Nullable": "True", "Description": "Smallest geographical police patrol area"},
-        {"Column Name": "District", "PySpark DataType": "IntegerType", "Nullable": "True", "Description": "Police district administering the beat"},
-        {"Column Name": "Ward", "PySpark DataType": "IntegerType", "Nullable": "True", "Description": "City Council voting district (1 - 50)"},
-        {"Column Name": "Community Area", "PySpark DataType": "IntegerType", "Nullable": "True", "Description": "Official Chicago Community Area code (1 - 77)"},
-        {"Column Name": "FBI Code", "PySpark DataType": "StringType", "Nullable": "True", "Description": "Crime reporting code specified in FBI Uniform Crime Reporting (UCR)"},
-        {"Column Name": "X Coordinate", "PySpark DataType": "DoubleType", "Nullable": "True", "Description": "State Plane Illinois East coordinate (NAD 1983 projection)"},
-        {"Column Name": "Y Coordinate", "PySpark DataType": "DoubleType", "Nullable": "True", "Description": "State Plane Illinois East coordinate (NAD 1983 projection)"},
-        {"Column Name": "Year", "PySpark DataType": "IntegerType", "Nullable": "True", "Description": "Year the incident occurred (2001 - Present)"},
-        {"Column Name": "Updated On", "PySpark DataType": "StringType", "Nullable": "True", "Description": "Timestamp of the last record update by law enforcement"},
-        {"Column Name": "Latitude", "PySpark DataType": "DoubleType", "Nullable": "True", "Description": "Global GPS latitude coordinate"},
-        {"Column Name": "Longitude", "PySpark DataType": "DoubleType", "Nullable": "True", "Description": "Global GPS longitude coordinate"},
-        {"Column Name": "Location", "PySpark DataType": "StringType", "Nullable": "True", "Description": "Concatenated tuple representation: (Latitude, Longitude)"}
-    ]
-
-    schema_df = pd.DataFrame(schema_data)
-    st.dataframe(
-        schema_df,
-        column_config={
-            "Column Name": st.column_config.TextColumn(width="medium"),
-            "PySpark DataType": st.column_config.TextColumn(width="small"),
-            "Nullable": st.column_config.TextColumn(width="small"),
-            "Description": st.column_config.TextColumn(width="large")
-        },
-        use_container_width=True,
-        hide_index=True
+    render_section_head(
+        "Dataset schema specification",
+        "All 22 attributes ingested with spark.read.csv(), with explicit PySpark types and nullability rules.",
     )
 
-with tab_pipeline:
-    st.subheader("⚙️ Big Data Processing Strategy")
-    
-    col_comp1, col_comp2 = st.columns(2)
-    with col_comp1:
-        st.error("❌ Traditional In-Memory Limitation (Single Node Pandas)")
-        st.markdown("""
-        - 1.85 GB CSV expands to ~6.5 GB in-memory representation.
-        - Joins with 77 community area tables trigger out-of-memory (OOM) crashes on standard 8GB/16GB student laptops.
-        - Single-threaded operations fail to take advantage of multi-core CPUs.
-        """)
-        
-    with col_comp2:
-        st.success("✅ PySpark Distributed Architecture (Our Implementation)")
-        st.markdown("""
-        - **Catalyst Optimizer**: Converts high-level DataFrame queries into optimized physical execution plans.
-        - **Tungsten Engine**: Compact off-heap binary memory representation avoiding JVM garbage collection overhead.
-        - **Lazy Evaluation**: Transformations are recorded in a DAG; execution triggers only when an action (`.collect()`, `.show()`) is called.
-        """)
+    schema_data = [
+        {"Column name": "ID", "PySpark type": "IntegerType", "Nullable": "Yes", "Group": "Identifier", "Description": "Unique identifier for each crime record"},
+        {"Column name": "Case Number", "PySpark type": "StringType", "Nullable": "Yes", "Group": "Identifier", "Description": "Chicago Police Department RD (Records Division) number"},
+        {"Column name": "Date", "PySpark type": "TimestampType", "Nullable": "Yes", "Group": "Temporal", "Description": "Incident timestamp (MM/dd/yyyy hh:mm:ss a)"},
+        {"Column name": "Block", "PySpark type": "StringType", "Nullable": "Yes", "Group": "Spatial", "Description": "Partially redacted street address where incident occurred"},
+        {"Column name": "IUCR", "PySpark type": "StringType", "Nullable": "Yes", "Group": "Classification", "Description": "Illinois Uniform Crime Reporting 4-digit code"},
+        {"Column name": "Primary Type", "PySpark type": "StringType", "Nullable": "No", "Group": "Classification", "Description": "Target offense category (34 distinct classes)"},
+        {"Column name": "Description", "PySpark type": "StringType", "Nullable": "Yes", "Group": "Classification", "Description": "Detailed sub-category breakdown of the IUCR code"},
+        {"Column name": "Location Description", "PySpark type": "StringType", "Nullable": "Yes", "Group": "Spatial", "Description": "Physical setting (street, residence, sidewalk, apartment)"},
+        {"Column name": "Arrest", "PySpark type": "BooleanType", "Nullable": "No", "Group": "Outcome", "Description": "Indicates whether an arrest was recorded"},
+        {"Column name": "Domestic", "PySpark type": "BooleanType", "Nullable": "No", "Group": "Outcome", "Description": "Indicates domestic incident under Illinois law"},
+        {"Column name": "Beat", "PySpark type": "IntegerType", "Nullable": "Yes", "Group": "Spatial", "Description": "Smallest geographical police patrol area"},
+        {"Column name": "District", "PySpark type": "IntegerType", "Nullable": "Yes", "Group": "Spatial", "Description": "Police district administering the beat"},
+        {"Column name": "Ward", "PySpark type": "IntegerType", "Nullable": "Yes", "Group": "Spatial", "Description": "City Council voting district (1–50)"},
+        {"Column name": "Community Area", "PySpark type": "IntegerType", "Nullable": "Yes", "Group": "Spatial", "Description": "Official Chicago Community Area code (1–77)"},
+        {"Column name": "FBI Code", "PySpark type": "StringType", "Nullable": "Yes", "Group": "Classification", "Description": "FBI Uniform Crime Reporting classification code"},
+        {"Column name": "X Coordinate", "PySpark type": "DoubleType", "Nullable": "Yes", "Group": "Spatial", "Description": "State Plane Illinois East coordinate (NAD 1983)"},
+        {"Column name": "Y Coordinate", "PySpark type": "DoubleType", "Nullable": "Yes", "Group": "Spatial", "Description": "State Plane Illinois East coordinate (NAD 1983)"},
+        {"Column name": "Year", "PySpark type": "IntegerType", "Nullable": "Yes", "Group": "Temporal", "Description": "Year the incident occurred (2001–Present)"},
+        {"Column name": "Updated On", "PySpark type": "StringType", "Nullable": "Yes", "Group": "Temporal", "Description": "Timestamp of last record update by law enforcement"},
+        {"Column name": "Latitude", "PySpark type": "DoubleType", "Nullable": "Yes", "Group": "Spatial", "Description": "GPS latitude coordinate"},
+        {"Column name": "Longitude", "PySpark type": "DoubleType", "Nullable": "Yes", "Group": "Spatial", "Description": "GPS longitude coordinate"},
+        {"Column name": "Location", "PySpark type": "StringType", "Nullable": "Yes", "Group": "Spatial", "Description": "Concatenated coordinate pair (Latitude, Longitude)"},
+    ]
+    schema_df = pd.DataFrame(schema_data)
 
-    st.markdown("---")
-    st.subheader("🔧 PySpark Session Configuration")
-    st.code("""
-from pyspark.sql import SparkSession
+    fc1, fc2 = st.columns([2, 1])
+    with fc1:
+        search_col = st.text_input("Search columns or descriptions", placeholder="Try: arrest, coordinate, date, community...")
+    with fc2:
+        group_filter = st.selectbox("Attribute group", ["All groups"] + sorted(schema_df["Group"].unique().tolist()))
+
+    filtered_schema = schema_df.copy()
+    if group_filter != "All groups":
+        filtered_schema = filtered_schema[filtered_schema["Group"] == group_filter]
+    if search_col.strip():
+        q = search_col.strip().lower()
+        mask = (
+            filtered_schema["Column name"].str.lower().str.contains(q)
+            | filtered_schema["Description"].str.lower().str.contains(q)
+            | filtered_schema["PySpark type"].str.lower().str.contains(q)
+        )
+        filtered_schema = filtered_schema[mask]
+
+    st.dataframe(
+        filtered_schema,
+        column_config={
+            "Column name": st.column_config.TextColumn(width="medium"),
+            "PySpark type": st.column_config.TextColumn(width="small"),
+            "Nullable": st.column_config.TextColumn(width="small"),
+            "Group": st.column_config.TextColumn(width="small"),
+            "Description": st.column_config.TextColumn(width="large"),
+        },
+        width="stretch",
+        hide_index=True,
+    )
+    st.caption(f"Showing {len(filtered_schema)} of {len(schema_df)} dataset attributes.")
+
+with tab_pipeline:
+    render_section_head(
+        "Why distributed execution matters",
+        "Comparing single-node Pandas execution against the PySpark pipeline on commodity hardware.",
+    )
+
+    c1, c2 = st.columns(2, gap="large")
+    with c1:
+        render_callout(
+            "<ul>"
+            "<li>1.85 GB raw CSV expands to roughly 6.5 GB in memory with Python object overhead.</li>"
+            "<li>Joins against 77 community areas trigger out-of-memory errors on standard 8–16 GB laptops.</li>"
+            "<li>Single-threaded execution leaves multi-core CPU capacity unused.</li>"
+            "</ul>",
+            title="Single-node Pandas limitation",
+            tone="signal",
+        )
+    with c2:
+        render_callout(
+            "<ul>"
+            "<li><strong>Catalyst optimizer</strong> compiles DataFrame operations into optimized physical plans.</li>"
+            "<li><strong>Tungsten engine</strong> uses compact off-heap binary memory to avoid GC pauses.</li>"
+            "<li><strong>Lazy evaluation</strong> batches transformations until an action triggers execution.</li>"
+            "</ul>",
+            title="PySpark distributed execution",
+            tone="ok",
+        )
+
+    st.markdown("")
+    render_section_head(
+        "SparkSession configuration",
+        "Production-safe local configuration with explicit Windows Python worker bindings.",
+    )
+    st.code(
+        """from pyspark.sql import SparkSession
 import sys
 
-# Initialize SparkSession with Windows worker socket safety
 spark = SparkSession.builder \\
     .appName("Chicago_Crime_Analytics") \\
     .master("local[*]") \\
@@ -104,99 +150,77 @@ spark = SparkSession.builder \\
     .config("spark.sql.shuffle.partitions", "8") \\
     .config("spark.pyspark.python", sys.executable) \\
     .config("spark.pyspark.driver.python", sys.executable) \\
-    .getOrCreate()
-    """, language="python")
-
-with tab_sql:
-    st.subheader("💻 Spark SQL Query Engine Simulator")
-    st.markdown("Select an analytical Spark SQL query to view the PySpark query syntax and results:")
-
-    query_selection = st.selectbox(
-        "Choose Query:",
-        [
-            "Query 1: Top 5 Highest Crime Volume Community Areas",
-            "Query 2: Enforcement & Arrest Ratio by Major Offense",
-            "Query 3: Diurnal Pattern - Day vs Night Crime Volumes",
-            "Query 4: Domestic Violence Distribution in Residences"
-        ]
+    .getOrCreate()""",
+        language="python",
     )
 
-    if query_selection == "Query 1: Top 5 Highest Crime Volume Community Areas":
-        st.code("""
--- Spark SQL Query
-SELECT 
+with tab_sql:
+    render_section_head(
+        "Spark SQL query simulator",
+        "Select a pre-computed analytical query to inspect its Spark SQL statement and aggregated output.",
+    )
+
+    queries = {
+        "Top 5 community areas by crime volume": {
+            "sql": """SELECT
     ca.community_area,
     ca.area_name,
     COUNT(*) AS total_incidents
 FROM crimes_view c
-JOIN community_areas_view ca 
+JOIN community_areas_view ca
     ON c.community_area = ca.community_area
 GROUP BY ca.community_area, ca.area_name
 ORDER BY total_incidents DESC
-LIMIT 5;
-        """, language="sql")
-        
-        q1_res = pd.DataFrame([
-            {"Community Area": 25, "Neighborhood Name": "Austin", "Total Incidents": "451,277", "City Share": "5.75%"},
-            {"Community Area": 8, "Neighborhood Name": "Near North Side", "Total Incidents": "255,128", "City Share": "3.25%"},
-            {"Community Area": 43, "Neighborhood Name": "South Shore", "Total Incidents": "238,416", "City Share": "3.04%"},
-            {"Community Area": 23, "Neighborhood Name": "Humboldt Park", "Total Incidents": "225,491", "City Share": "2.87%"},
-            {"Community Area": 28, "Neighborhood Name": "Near West Side", "Total Incidents": "219,261", "City Share": "2.79%"}
-        ])
-        st.dataframe(q1_res, use_container_width=True, hide_index=True)
-        st.caption("Insight: Austin records nearly double the crime volume of any other community area in Chicago.")
-
-    elif query_selection == "Query 2: Enforcement & Arrest Ratio by Major Offense":
-        st.code("""
--- Spark SQL Query
-SELECT 
+LIMIT 5;""",
+            "df": pd.DataFrame([
+                {"Area code": 25, "Neighborhood": "Austin", "Total incidents": 451277, "City share (%)": 5.75},
+                {"Area code": 8, "Neighborhood": "Near North Side", "Total incidents": 255128, "City share (%)": 3.25},
+                {"Area code": 43, "Neighborhood": "South Shore", "Total incidents": 238416, "City share (%)": 3.04},
+                {"Area code": 23, "Neighborhood": "Humboldt Park", "Total incidents": 225491, "City share (%)": 2.87},
+                {"Area code": 28, "Neighborhood": "Near West Side", "Total incidents": 219261, "City share (%)": 2.79},
+            ]),
+            "note": "Austin records nearly double the historical crime volume of any other community area in Chicago.",
+        },
+        "Enforcement and arrest ratio by offense": {
+            "sql": """SELECT
     primary_type,
-    COUNT(*) as total_count,
-    ROUND(SUM(CASE WHEN arrest = true THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 2) as arrest_rate_pct
+    COUNT(*) AS total_count,
+    ROUND(SUM(CASE WHEN arrest = true THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 2) AS arrest_rate_pct
 FROM crimes_view
 GROUP BY primary_type
 HAVING total_count > 100000
-ORDER BY arrest_rate_pct DESC;
-        """, language="sql")
-        
-        q2_res = pd.DataFrame([
-            {"Primary Type": "NARCOTICS", "Total Incidents": "748,690", "Arrest Rate (%)": "98.1%"},
-            {"Primary Type": "WEAPONS VIOLATION", "Total Incidents": "108,509", "Arrest Rate (%)": "81.4%"},
-            {"Primary Type": "CRIMINAL TRESPASS", "Total Incidents": "215,300", "Arrest Rate (%)": "72.2%"},
-            {"Primary Type": "BATTERY", "Total Incidents": "1,433,129", "Arrest Rate (%)": "23.4%"},
-            {"Primary Type": "ASSAULT", "Total Incidents": "512,441", "Arrest Rate (%)": "22.8%"},
-            {"Primary Type": "THEFT", "Total Incidents": "1,654,618", "Arrest Rate (%)": "11.2%"},
-            {"Primary Type": "MOTOR VEHICLE THEFT", "Total Incidents": "381,815", "Arrest Rate (%)": "9.1%"},
-            {"Primary Type": "CRIMINAL DAMAGE", "Total Incidents": "894,068", "Arrest Rate (%)": "7.3%"},
-            {"Primary Type": "BURGLARY", "Total Incidents": "426,001", "Arrest Rate (%)": "5.9%"}
-        ])
-        st.dataframe(q2_res, use_container_width=True, hide_index=True)
-        st.caption("Insight: Proactive policing crimes (Narcotics, Weapons) have >80% arrest rates, while property crimes (Burglary, Theft) have <12% arrest rates.")
-
-    elif query_selection == "Query 3: Diurnal Pattern - Day vs Night Crime Volumes":
-        st.code("""
--- Spark SQL Query
-SELECT 
-    CASE 
-        WHEN hour BETWEEN 6 AND 17 THEN 'Daytime (06:00 - 17:59)'
-        ELSE 'Nighttime (18:00 - 05:59)'
+ORDER BY arrest_rate_pct DESC;""",
+            "df": pd.DataFrame([
+                {"Primary type": "NARCOTICS", "Total incidents": 748690, "Arrest rate (%)": 98.1},
+                {"Primary type": "WEAPONS VIOLATION", "Total incidents": 108509, "Arrest rate (%)": 81.4},
+                {"Primary type": "CRIMINAL TRESPASS", "Total incidents": 215300, "Arrest rate (%)": 72.2},
+                {"Primary type": "BATTERY", "Total incidents": 1433129, "Arrest rate (%)": 23.4},
+                {"Primary type": "ASSAULT", "Total incidents": 512441, "Arrest rate (%)": 22.8},
+                {"Primary type": "THEFT", "Total incidents": 1654618, "Arrest rate (%)": 11.2},
+                {"Primary type": "MOTOR VEHICLE THEFT", "Total incidents": 381815, "Arrest rate (%)": 9.1},
+                {"Primary type": "CRIMINAL DAMAGE", "Total incidents": 894068, "Arrest rate (%)": 7.3},
+                {"Primary type": "BURGLARY", "Total incidents": 426001, "Arrest rate (%)": 5.9},
+            ]),
+            "note": "Proactive enforcement offenses (narcotics, weapons) exceed 80% arrest rates, while property offenses fall below 12%.",
+        },
+        "Daytime vs. nighttime incident share": {
+            "sql": """SELECT
+    CASE
+        WHEN hour BETWEEN 6 AND 17 THEN 'Daytime (06:00–17:59)'
+        ELSE 'Nighttime (18:00–05:59)'
     END AS time_period,
-    COUNT(*) as incident_count,
-    ROUND(COUNT(*) * 100.0 / 7842937, 2) as percentage
+    COUNT(*) AS incident_count,
+    ROUND(COUNT(*) * 100.0 / 7842937, 2) AS percentage
 FROM crimes_view
-GROUP BY 1;
-        """, language="sql")
-        
-        q3_res = pd.DataFrame([
-            {"Time Period": "Nighttime (18:00 - 05:59)", "Incident Count": "4,124,530", "Percentage (%)": "52.59%"},
-            {"Time Period": "Daytime (06:00 - 17:59)", "Incident Count": "3,718,407", "Percentage (%)": "47.41%"}
-        ])
-        st.dataframe(q3_res, use_container_width=True, hide_index=True)
-
-    elif query_selection == "Query 4: Domestic Violence Distribution in Residences":
-        st.code("""
--- Spark SQL Query
-SELECT 
+GROUP BY 1;""",
+            "df": pd.DataFrame([
+                {"Time period": "Nighttime (18:00–05:59)", "Incident count": 4124530, "Share (%)": 52.59},
+                {"Time period": "Daytime (06:00–17:59)", "Incident count": 3718407, "Share (%)": 47.41},
+            ]),
+            "note": "Over half of all recorded offenses occur between 6:00 PM and 6:00 AM.",
+        },
+        "Domestic incident share by setting": {
+            "sql": """SELECT
     location_description,
     COUNT(*) AS total_incidents,
     SUM(CASE WHEN domestic = true THEN 1 ELSE 0 END) AS domestic_incidents,
@@ -204,15 +228,23 @@ SELECT
 FROM crimes_view
 WHERE location_description IN ('RESIDENCE', 'APARTMENT', 'STREET', 'SIDEWALK')
 GROUP BY location_description
-ORDER BY domestic_pct DESC;
-        """, language="sql")
-        
-        q4_res = pd.DataFrame([
-            {"Location Description": "APARTMENT", "Total Incidents": "890,253", "Domestic Incidents": "391,711", "Domestic (%)": "44.00%"},
-            {"Location Description": "RESIDENCE", "Total Incidents": "1,313,014", "Domestic Incidents": "512,075", "Domestic (%)": "39.00%"},
-            {"Location Description": "SIDEWALK", "Total Incidents": "731,893", "Domestic Incidents": "58,551", "Domestic (%)": "8.00%"},
-            {"Location Description": "STREET", "Total Incidents": "2,044,066", "Domestic Incidents": "143,084", "Domestic (%)": "7.00%"}
-        ])
-        st.dataframe(q4_res, use_container_width=True, hide_index=True)
-        st.caption("Insight: Over 40% of crimes occurring in private residences/apartments involve domestic violence.")
+ORDER BY domestic_pct DESC;""",
+            "df": pd.DataFrame([
+                {"Location": "APARTMENT", "Total incidents": 890253, "Domestic incidents": 391711, "Domestic share (%)": 44.00},
+                {"Location": "RESIDENCE", "Total incidents": 1313014, "Domestic incidents": 512075, "Domestic share (%)": 39.00},
+                {"Location": "SIDEWALK", "Total incidents": 731893, "Domestic incidents": 58551, "Domestic share (%)": 8.00},
+                {"Location": "STREET", "Total incidents": 2044066, "Domestic incidents": 143084, "Domestic share (%)": 7.00},
+            ]),
+            "note": "Nearly two in five incidents reported inside residences or apartments involve domestic violence.",
+        },
+    }
 
+    selected_query = st.selectbox("Select analytical query", list(queries.keys()))
+    q_data = queries[selected_query]
+
+    q_col1, q_col2 = st.columns([1.05, 1.15], gap="large")
+    with q_col1:
+        st.code(q_data["sql"], language="sql")
+    with q_col2:
+        st.dataframe(q_data["df"], width="stretch", hide_index=True)
+        render_callout(q_data["note"], tone="")

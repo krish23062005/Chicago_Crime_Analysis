@@ -1,209 +1,295 @@
-import streamlit as st
-import pandas as pd
+import os
 import plotly.express as px
 import plotly.graph_objects as go
-import os
+import streamlit as st
 
 from utils import (
-    load_top_crimes,
-    load_monthly_crimes,
-    load_weekday_crimes,
-    load_top_communities,
+    PALETTE,
+    PLOTLY_SEQUENTIAL_BLUE,
+    PLOTLY_SEQUENTIAL_CRIMSON,
+    apply_custom_css,
     load_hourly_trends,
-    apply_custom_css
+    load_monthly_crimes,
+    load_top_communities,
+    load_top_crimes,
+    load_weekday_crimes,
+    render_callout,
+    render_html,
+    render_kpi_strip,
+    render_page_header,
+    render_section_head,
+    render_sidebar_nav,
+    style_plotly_fig,
 )
 
 st.set_page_config(
-    page_title="Temporal & Spatial Analytics | PySpark",
-    page_icon="📈",
-    layout="wide"
+    page_title="Temporal & Spatial Analytics | Chicago Crime Analytics",
+    page_icon=":material/query_stats:",
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
 
 apply_custom_css()
+render_sidebar_nav()
 
-st.title("📈 Temporal & Spatial Crime Analytics (PySpark EDA)")
-st.markdown("""
-*Exploratory Big Data Analysis conducted across **7.84M records** using Apache Spark DataFrames, 
-highlighting diurnal cycles, seasonal surges, and neighborhood hotspot disparities.*
-""")
+render_page_header(
+    title="Temporal and spatial analytics",
+    lead=(
+        "Diurnal cycles, seasonal surges, neighborhood disparities, "
+        "and enforcement rate gaps across 7.84 million records."
+    ),
+)
 
-st.markdown("---")
+render_kpi_strip([
+    {"label": "Peak daily window", "value": "12:00–22:00", "note": "450k+ incidents per hour", "tone": "signal"},
+    {"label": "Highest-volume day", "value": "Friday", "note": "1.17M cumulative reports"},
+    {"label": "Highest-volume area", "value": "Austin (#25)", "note": "451,277 total incidents", "tone": "signal"},
+    {"label": "Top arrest rate", "value": "98.1%", "note": "Narcotics offenses", "tone": "ok"},
+])
 
 tab_hourly, tab_calendar, tab_spatial, tab_arrest = st.tabs([
-    "⏰ Hourly & Diurnal Patterns",
-    "📅 Calendar Trends (Day & Month)",
-    "🏙️ Spatial & Community Areas",
-    "⚖️ Arrest & Enforcement Trends"
+    "Hourly cycles",
+    "Monthly & weekly",
+    "Community hotspots",
+    "Arrest rates",
 ])
 
 # ----------------- TAB 1: HOURLY DYNAMICS -----------------
 with tab_hourly:
-    st.subheader("⏰ Diurnal Cycles (Crime Numbers by Hour of Day)")
     df_hourly = load_hourly_trends()
-
-    col_h1, col_h2 = st.columns([3, 2])
+    col_h1, col_h2 = st.columns([1.65, 1.0], gap="large")
 
     with col_h1:
         hourly_view = st.radio(
-            "Select Hourly Breakdown:",
-            ["Total Crime Numbers", "Street vs. Residence Crimes", "Domestic vs. Non-Domestic Incidents"],
-            horizontal=True
+            "Breakdown view",
+            ["Total volume", "Street vs. residence", "Domestic vs. non-domestic"],
+            horizontal=True,
         )
 
-        if hourly_view == "Total Crime Numbers":
-            fig = px.line(
+        if hourly_view == "Total volume":
+            fig = px.area(
                 df_hourly,
                 x="hour",
                 y="total_crimes",
                 markers=True,
-                title="Overall 24-Hour Crime Distribution",
-                labels={"hour": "Hour of Day (0 - 23)", "total_crimes": "Recorded Crimes"}
+                labels={"hour": "Hour of day (0–23)", "total_crimes": "Reported crimes"},
             )
-            fig.update_traces(line_color="#38bdf8", line_width=3)
-            fig.add_vrect(x0=12, x1=22, fillcolor="red", opacity=0.1, line_width=0, annotation_text="Peak Window (12 PM - 10 PM)")
-            st.plotly_chart(fig, use_container_width=True)
+            fig.update_traces(
+                line=dict(color=PALETTE["accent"], width=2.5),
+                fillcolor="rgba(30, 111, 168, 0.12)",
+                marker=dict(size=5),
+                hovertemplate="Hour %{x}:00<br>Incidents: %{y:,}<extra></extra>",
+            )
+            fig.add_vrect(
+                x0=12, x1=22,
+                fillcolor=PALETTE["signal"],
+                opacity=0.07,
+                line_width=0,
+                annotation_text="Peak window (12–22h)",
+                annotation_position="top left",
+                annotation_font=dict(size=11, color=PALETTE["signal"]),
+            )
+            style_plotly_fig(fig, title="Overall 24-hour crime distribution", height=380)
+            fig.update_xaxes(dtick=2)
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
-        elif hourly_view == "Street vs. Residence Crimes":
+        elif hourly_view == "Street vs. residence":
             fig = go.Figure()
-            fig.add_trace(go.Scatter(x=df_hourly["hour"], y=df_hourly["street_crimes"], mode="lines+markers", name="Street Crimes", line=dict(color="#ef4444", width=3)))
-            fig.add_trace(go.Scatter(x=df_hourly["hour"], y=df_hourly["residence_crimes"], mode="lines+markers", name="Residence Crimes", line=dict(color="#3b82f6", width=3)))
-            fig.update_layout(title="Street vs. Residence Incidents by Hour", xaxis_title="Hour of Day", yaxis_title="Incident Count")
-            st.plotly_chart(fig, use_container_width=True)
+            fig.add_trace(go.Scatter(
+                x=df_hourly["hour"], y=df_hourly["street_crimes"],
+                mode="lines+markers", name="Street",
+                line=dict(color=PALETTE["signal"], width=2.5),
+                hovertemplate="Street · %{x}:00 — %{y:,}<extra></extra>",
+            ))
+            fig.add_trace(go.Scatter(
+                x=df_hourly["hour"], y=df_hourly["residence_crimes"],
+                mode="lines+markers", name="Residence",
+                line=dict(color=PALETTE["accent"], width=2.5),
+                hovertemplate="Residence · %{x}:00 — %{y:,}<extra></extra>",
+            ))
+            style_plotly_fig(fig, title="Street vs. residence incidents by hour", height=380, show_legend=True)
+            fig.update_xaxes(title="Hour of day (0–23)", dtick=2)
+            fig.update_yaxes(title="Reported crimes")
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
         else:
             fig = go.Figure()
-            fig.add_trace(go.Scatter(x=df_hourly["hour"], y=df_hourly["total_crimes"], mode="lines+markers", name="Total Incidents", line=dict(color="#94a3b8", width=2)))
-            fig.add_trace(go.Scatter(x=df_hourly["hour"], y=df_hourly["domestic_crimes"], mode="lines+markers", name="Domestic Incidents", line=dict(color="#ec4899", width=3)))
-            fig.add_trace(go.Scatter(x=df_hourly["hour"], y=df_hourly["non_domestic_crimes"], mode="lines+markers", name="Non-Domestic Incidents", line=dict(color="#10b981", width=2, dash='dot')))
-            fig.update_layout(title="Domestic vs. Non-Domestic Crimes by Hour", xaxis_title="Hour of Day", yaxis_title="Incident Count")
-            st.plotly_chart(fig, use_container_width=True)
+            fig.add_trace(go.Scatter(
+                x=df_hourly["hour"], y=df_hourly["non_domestic_crimes"],
+                mode="lines+markers", name="Non-domestic",
+                line=dict(color=PALETTE["accent"], width=2.5),
+                hovertemplate="Non-domestic · %{x}:00 — %{y:,}<extra></extra>",
+            ))
+            fig.add_trace(go.Scatter(
+                x=df_hourly["hour"], y=df_hourly["domestic_crimes"],
+                mode="lines+markers", name="Domestic",
+                line=dict(color=PALETTE["signal"], width=2.5),
+                hovertemplate="Domestic · %{x}:00 — %{y:,}<extra></extra>",
+            ))
+            style_plotly_fig(fig, title="Domestic vs. non-domestic incidents by hour", height=380, show_legend=True)
+            fig.update_xaxes(title="Hour of day (0–23)", dtick=2)
+            fig.update_yaxes(title="Reported crimes")
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
     with col_h2:
-        st.markdown("""
-        #### 💡 Key PySpark Findings:
-        - **Peak Danger Window**: Criminal activity reaches its global maximum between **12:00 PM and 10:00 PM** (surging past 450,000+ incidents per hour historically).
-        - **Street Inversion**: Street crimes peak sharply in late afternoon and evening (16:00 – 22:00) as commuter foot traffic and nightlife increase.
-        - **Domestic Persistence**: Domestic incidents exhibit a noticeable sustained peak during late night / midnight hours (21:00 – 02:00) when individuals return home.
+        render_html("""
+        <div class="cca-panel">
+            <div class="cca-panel-title">Key diurnal findings</div>
+            <ul>
+                <li><strong>Peak window:</strong> Activity climbs sharply after midday and remains elevated between 12:00 PM and 10:00 PM.</li>
+                <li><strong>Street inversion:</strong> Outdoor incidents dominate late afternoon and evening hours alongside commuter and nightlife movement.</li>
+                <li><strong>Domestic persistence:</strong> Domestic reports stay comparatively flat late at night (21:00–02:00) after overall street volume drops.</li>
+            </ul>
+        </div>
         """)
-        
-        with st.expander("🖼️ View Spark Matplotlib Artifact"):
+
+        st.markdown("")
+        with st.expander("View original PySpark matplotlib artifact"):
             spark_fig = os.path.join("outputs", "figures", "hourly_crime_count.png")
             if os.path.exists(spark_fig):
-                st.image(spark_fig, caption="PySpark-generated 7.8M record hourly aggregation", use_container_width=True)
+                st.image(spark_fig, caption="PySpark 7.84M-record hourly aggregation", width="stretch")
 
 # ----------------- TAB 2: CALENDAR TRENDS -----------------
 with tab_calendar:
-    st.subheader("📅 Temporal Trends Across Days & Months")
+    c1, c2 = st.columns(2, gap="large")
 
-    col_cal1, col_cal2 = st.columns(2)
-
-    with col_cal1:
+    with c1:
         df_month = load_monthly_crimes()
         fig_month = px.bar(
             df_month,
             x="month_name",
             y="count",
             color="count",
-            color_continuous_scale="Viridis",
-            title="Monthly Crime Volume (Seasonality)",
-            labels={"month_name": "Month", "count": "Crime Incidents"}
+            color_continuous_scale=PLOTLY_SEQUENTIAL_BLUE,
+            labels={"month_name": "", "count": "Reported crimes"},
         )
-        fig_month.add_vrect(x0=3.5, x1=7.5, fillcolor="orange", opacity=0.15, line_width=0, annotation_text="Summer Surge (May-Aug)")
-        st.plotly_chart(fig_month, use_container_width=True)
-        st.caption("May through August observe highest crime volumes (>700k/month) due to warmer temperatures and school recesses.")
+        fig_month.update_traces(
+            marker_line_width=0,
+            hovertemplate="<b>%{x}</b><br>Incidents: %{y:,}<extra></extra>",
+        )
+        fig_month.add_vrect(
+            x0=3.5, x1=7.5,
+            fillcolor=PALETTE["amber"],
+            opacity=0.09,
+            line_width=0,
+            annotation_text="Summer peak (May–Aug)",
+            annotation_position="top left",
+            annotation_font=dict(size=11, color=PALETTE["amber"]),
+        )
+        style_plotly_fig(fig_month, title="Monthly crime volume", height=360)
+        fig_month.update_xaxes(showgrid=False)
+        st.plotly_chart(fig_month, width="stretch", config={"displayModeBar": False})
+        st.caption("May through August consistently exceed 700,000 cumulative reports per month.")
 
-    with col_cal2:
+    with c2:
         df_week = load_weekday_crimes()
-        fig_week = px.bar(
-            df_week,
-            x="day_name",
-            y="count",
-            color="count",
-            color_continuous_scale="Teal",
-            title="Day of Week Crime Volume",
-            labels={"day_name": "Day of Week", "count": "Crime Incidents"}
-        )
-        st.plotly_chart(fig_week, use_container_width=True)
-        st.caption("Friday records the absolute highest volume (1.17M records) coinciding with weekend paydays and evening gatherings.")
+        bar_colors = [
+            PALETTE["signal"] if d == "Friday" else PALETTE["accent"]
+            for d in df_week["day_name"]
+        ]
+        fig_week = go.Figure(go.Bar(
+            x=df_week["day_name"],
+            y=df_week["count"],
+            marker_color=bar_colors,
+            hovertemplate="<b>%{x}</b><br>Incidents: %{y:,}<extra></extra>",
+        ))
+        style_plotly_fig(fig_week, title="Day-of-week distribution", height=360)
+        fig_week.update_xaxes(showgrid=False)
+        fig_week.update_yaxes(title="Reported crimes")
+        st.plotly_chart(fig_week, width="stretch", config={"displayModeBar": False})
+        st.caption("Friday records the highest weekly total (1.17M incidents), highlighted in crimson.")
 
     st.markdown("---")
-    st.subheader("📆 Day of Month Anomaly Analysis")
-    st.markdown("""
-    In the PySpark date-parsing stage, crime counts were grouped by `month_day` (1 to 31):
-    - **Day 1 Surge**: **310,768 records** occurred on the 1st day of the month (nearly 20% higher than the monthly daily average of 256k).
-    - **Day 15 Surge**: **265,642 records** occurred on the 15th day.
-    - **Data Engineering Rationale**: Many crime reports where the exact date is unknown or delayed are automatically registered by police administrative intake systems to the 1st or 15th (bi-weekly / monthly accounting).
-    """)
+    render_section_head("Day-of-month reporting anomaly")
+    render_callout(
+        "During PySpark date-parsing analysis, reports cluster sharply on the <strong>1st (310,768 records)</strong> "
+        "and <strong>15th (265,642 records)</strong> of the month—roughly 20% above the daily baseline (~256k). "
+        "When exact incident dates are unknown or delayed, administrative intake systems commonly default records to "
+        "monthly or bi-weekly boundaries.",
+        title="Administrative intake spike on day 1 and day 15",
+        tone="amber",
+    )
 
 # ----------------- TAB 3: SPATIAL DYNAMICS -----------------
 with tab_spatial:
-    st.subheader("🏙️ Chicago's 77 Community Areas Analysis")
     df_ca = load_top_communities()
+    c1, c2 = st.columns([1.45, 1.0], gap="large")
 
-    col_sp1, col_sp2 = st.columns([3, 2])
-
-    with col_sp1:
+    with c1:
         fig_ca = px.bar(
             df_ca,
             x="count",
             y="area_name",
             orientation="h",
             color="count",
-            color_continuous_scale="Plasma",
-            title="Top 10 High-Incident Community Areas",
-            labels={"count": "Crime Count", "area_name": "Neighborhood"}
+            color_continuous_scale=PLOTLY_SEQUENTIAL_CRIMSON,
+            labels={"count": "Total reported crimes", "area_name": ""},
         )
-        fig_ca.update_layout(yaxis=dict(autorange="reversed"))
-        st.plotly_chart(fig_ca, use_container_width=True)
+        fig_ca.update_traces(
+            marker_line_width=0,
+            hovertemplate="<b>%{y}</b><br>Incidents: %{x:,}<extra></extra>",
+        )
+        style_plotly_fig(fig_ca, title="Top 10 community areas by incident volume", height=400)
+        fig_ca.update_layout(yaxis=dict(autorange="reversed", showgrid=False, title=""))
+        st.plotly_chart(fig_ca, width="stretch", config={"displayModeBar": False})
 
-    with col_sp2:
-        st.markdown("#### 🚨 Top Risk Zones:")
+    with c2:
+        st.markdown("#### Ranked hotspot areas")
         st.dataframe(
-            df_ca.rename(columns={"community_area": "Code", "area_name": "Neighborhood", "count": "Total Crimes"}),
-            use_container_width=True,
-            hide_index=True
+            df_ca.rename(columns={
+                "community_area": "Area #",
+                "area_name": "Neighborhood",
+                "count": "Total crimes",
+            }),
+            width="stretch",
+            hide_index=True,
+            height=355,
         )
-        st.info("Community Area 25 (**Austin**) on the West Side records **451,277** incidents, more than any other neighborhood in Chicago.")
 
-    with st.expander("🖼️ View Spark Area Offense Breakdown Artifact"):
+    with st.expander("View original PySpark community breakdown artifact"):
         spark_ca_fig = os.path.join("outputs", "figures", "community_areas_crime_breakdown.png")
         if os.path.exists(spark_ca_fig):
-            st.image(spark_ca_fig, caption="PySpark multi-category breakdown across top community areas", use_container_width=True)
+            st.image(spark_ca_fig, caption="Multi-category breakdown across top Chicago neighborhoods", width="stretch")
 
 # ----------------- TAB 4: ARREST & ENFORCEMENT -----------------
 with tab_arrest:
-    st.subheader("⚖️ Longitudinal Arrest & Enforcement Dynamics")
+    c1, c2 = st.columns([1.45, 1.0], gap="large")
 
-    col_ar1, col_ar2 = st.columns([3, 2])
-
-    with col_ar1:
+    with c1:
         spark_arrest_fig = os.path.join("outputs", "figures", "arrests_over_years.png")
         if os.path.exists(spark_arrest_fig):
-            st.image(spark_arrest_fig, caption="Year-on-year Arrested vs Not Arrested records (2001-2017)", use_container_width=True)
+            st.image(spark_arrest_fig, caption="Annual arrested vs. non-arrested incidents (PySpark artifact)", width="stretch")
         else:
-            st.info("Arrest figures loaded.")
+            st.info("Arrest trend figure is unavailable.")
 
-    with col_ar2:
-        st.markdown("""
-        #### 📈 Enforcement Trends (2001 - Present):
-        - **Overall Crime Decline**: Total annual crime numbers in Chicago decreased substantially from peak levels in the early 2000s (~480,000/yr) to under 270,000/yr in recent years.
-        - **Arrest Disparity**: The arrest rate has hovered between **22% and 29%** across all combined offenses.
-        - **Offense Type Discrepancies**:
-          - **Narcotics**: 98.1% arrest rate (usually discovered during direct officer confrontation).
-          - **Weapons Violations**: 81.4% arrest rate.
-          - **Theft & Burglary**: Under 12% arrest rate (crimes discovered after the perpetrator has fled).
+    with c2:
+        render_html("""
+        <div class="cca-panel">
+            <div class="cca-panel-title">Enforcement observations</div>
+            <ul>
+                <li><strong>Long-term decline:</strong> Annual reported incidents fell from ~480k/year in the early 2000s to under 270k/year in recent years.</li>
+                <li><strong>Aggregate arrest rate:</strong> Overall arrests consistently fall between 22% and 29% across all combined categories.</li>
+                <li><strong>Proactive vs. reactive gap:</strong> Direct-observation offenses (narcotics 98.1%, weapons 81.4%) show far higher arrest rates than reported property crimes (theft and burglary under 12%).</li>
+            </ul>
+        </div>
         """)
 
-    df_types = load_top_crimes()
-    df_types["arrest_rate_pct"] = df_types["arrest_rate"] * 100
-    fig_ar_rate = px.bar(
-        df_types,
-        x="primary_type",
-        y="arrest_rate_pct",
-        color="arrest_rate_pct",
-        color_continuous_scale="RdYlGn",
-        title="Arrest Rate by Primary Crime Category (%)",
-        labels={"primary_type": "Crime Category", "arrest_rate_pct": "Arrest Rate (%)"}
-    )
-    st.plotly_chart(fig_ar_rate, use_container_width=True)
+    st.markdown("")
+    df_types = load_top_crimes().copy()
+    df_types["arrest_rate_pct"] = (df_types["arrest_rate"] * 100).round(1)
+    df_types = df_types.sort_values("arrest_rate_pct", ascending=False)
 
+    bar_colors = [
+        PALETTE["ok"] if r >= 60 else (PALETTE["accent"] if r >= 20 else PALETTE["muted"])
+        for r in df_types["arrest_rate_pct"]
+    ]
+    fig_ar = go.Figure(go.Bar(
+        x=df_types["primary_type"],
+        y=df_types["arrest_rate_pct"],
+        marker_color=bar_colors,
+        hovertemplate="<b>%{x}</b><br>Arrest rate: %{y:.1f}%<extra></extra>",
+    ))
+    style_plotly_fig(fig_ar, title="Arrest rate by primary offense category (%)", height=360)
+    fig_ar.update_xaxes(showgrid=False, tickangle=-25)
+    fig_ar.update_yaxes(title="Arrest rate (%)", range=[0, 105])
+    st.plotly_chart(fig_ar, width="stretch", config={"displayModeBar": False})
